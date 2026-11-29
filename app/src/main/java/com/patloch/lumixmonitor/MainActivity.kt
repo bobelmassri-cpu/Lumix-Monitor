@@ -29,6 +29,7 @@ import com.patloch.lumixmonitor.framing.CinemaAspectRatio
 import com.patloch.lumixmonitor.framing.CinemaFramingOverlayView
 import com.patloch.lumixmonitor.network.DirectorStreamServer
 import com.patloch.lumixmonitor.network.LumixBleHelper
+import com.patloch.lumixmonitor.network.LumixGenaEventServer
 import com.patloch.lumixmonitor.opengl.CubeLutParser
 import com.patloch.lumixmonitor.opengl.LumixGLSurfaceView
 import com.patloch.lumixmonitor.recording.StillCaptureHelper
@@ -47,6 +48,7 @@ import okhttp3.*
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
+import java.net.Inet4Address
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -130,7 +132,11 @@ class MainActivity : AppCompatActivity() {
     private val APP_ID = "com.panasonic.avc.cng.imageapp"
 
     private var cameraIp = "192.168.54.1"
-    private var isMonitoring = false
+    private var phoneIp = ""
+    @Volatile private var isMonitoring = false
+    private val cameraRequestLock = Any()
+    @Volatile private var eventSid: String? = null
+    private var genaServer: LumixGenaEventServer? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     // Scopes pipeline & state
@@ -308,6 +314,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         isMonitoring = false
+        unsubscribeCameraEvents()
 
         try { directorServer.stop() } catch (_: Exception) {}
         try { bleHelper.release() } catch (_: Exception) {}
@@ -811,12 +818,28 @@ class MainActivity : AppCompatActivity() {
                 updateStatusSync("Waiting for camera Wi-Fi…")
                 bindToWifiAndStart()
             }
-            .setNeutralButton("Wi-Fi settings") { _, _ ->
+            .setNeutralButton("Disconnect") { _, _ ->
+                disconnectCamera()
+            }
+            .setNegativeButton("Wi-Fi settings") { _, _ ->
                 try { startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) }
                 catch (_: Exception) { Toast.makeText(this, "Open Android Wi-Fi settings manually", Toast.LENGTH_LONG).show() }
             }
-            .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private fun disconnectCamera() {
+        isMonitoring = false
+        lifecycleScope.launch(Dispatchers.IO) { unsubscribeCameraEvents() }
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            networkCallback?.let { cm.unregisterNetworkCallback(it) }
+            networkCallback = null
+            cm.bindProcessToNetwork(null)
+        } catch (e: Exception) {
+            Log.w("LUMIX", "Disconnect cleanup: ${e.message}")
+        }
+        updateStatusSync("Disconnected. Camera controls are idle.")
     }
 
     // -------------------------------------------------------------------------
@@ -826,6 +849,13 @@ class MainActivity : AppCompatActivity() {
     private fun bindToWifiAndStart() {
         val connectivityManager =
             getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+
+        // A second Connect tap must not register a second callback or start a
+        // second camera-control loop.
+        try { networkCallback?.let { connectivityManager.unregisterNetworkCallback(it) } }
+        catch (_: Exception) {}
+        networkCallback = null
+        isMonitoring = false
 
         val request = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
@@ -840,6 +870,8 @@ class MainActivity : AppCompatActivity() {
                 Log.d("LUMIX", "bindProcessToNetwork: $bound")
 
                 val linkProperties = connectivityManager.getLinkProperties(network)
+                phoneIp = linkProperties?.linkAddresses?.map { it.address }
+                    ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress ?: ""
                 val gateway = linkProperties
                     ?.routes
                     ?.firstOrNull { it.isDefaultRoute && it.gateway is java.net.Inet4Address }
@@ -903,24 +935,97 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun executeAccctrlHandshake(): Boolean {
-        return try {
-            val quickClient = client.newBuilder()
-                .callTimeout(1000, TimeUnit.MILLISECONDS)
-                .connectTimeout(1000, TimeUnit.MILLISECONDS)
-                .readTimeout(1000, TimeUnit.MILLISECONDS)
-                .build()
-            val req = Request.Builder()
-                .url("http://$cameraIp/cam.cgi?mode=accctrl&type=req_acc&value=0&value2=LumixMonitor")
-                .header("User-Agent", USER_AGENT)
-                .header("X-Requested-With", APP_ID)
-                .build()
-            quickClient.newCall(req).execute().use { resp ->
-                resp.isSuccessful
+    private fun cameraGet(path: String, timeoutMs: Long = 4000): String = synchronized(cameraRequestLock) {
+        val req = Request.Builder().url("http://$cameraIp/$path")
+            .header("User-Agent", "LUMIX Sync")
+            .header("X-Requested-With", APP_ID).build()
+        client.newBuilder().callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS).readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .build().newCall(req).execute().use { response ->
+                if (!response.isSuccessful) throw IllegalStateException("Camera HTTP ${response.code}")
+                response.body?.string() ?: ""
             }
-        } catch (_: Exception) {
+    }
+
+    private fun cameraCommand(params: String): String = cameraGet("cam.cgi?$params")
+
+    /** Request remote-control ownership. S5 can answer under_research while it processes the request. */
+    private suspend fun executeAccctrlHandshake(): Boolean {
+        val deviceId = "LumixMonitor"
+        repeat(20) { attempt ->
+            val response = try {
+                cameraCommand("mode=accctrl&type=req_acc&value=0&value2=$deviceId")
+            } catch (e: Exception) {
+                Log.w("LUMIX", "Access request ${attempt + 1} failed: ${e.message}")
+                return@repeat
+            }
+            Log.d("LUMIX", "accctrl[$attempt]: ${response.take(500)}")
+            val lower = response.lowercase()
+            if (lower.contains("ok") && !lower.contains("under_research")) return true
+            if (lower.contains("err") && !lower.contains("under_research")) {
+                Log.e("LUMIX", "Camera rejected remote access: $response")
+                return false
+            }
+            delay(1000)
+        }
+        return false
+    }
+
+    private suspend fun subscribeCameraEvents(): Boolean {
+        if (phoneIp.isBlank()) {
+            Log.e("LUMIX", "No phone IPv4 address for GENA callback")
+            return false
+        }
+        val server = LumixGenaEventServer(49153) { event ->
+            if (event.contains("mod_Rec", true) || event.contains("busy", true)) {
+                Log.d("LUMIX", "Camera state event received")
+            }
+        }
+        if (!server.start()) return false
+        genaServer = server
+        return try {
+            val request = Request.Builder()
+                .url("http://$cameraIp:60606/Server0/CMS_event")
+                .header("User-Agent", "LUMIX Sync")
+                .header("CALLBACK", "<http://$phoneIp:49153/lumix-events>")
+                .header("NT", "upnp:event")
+                .header("TIMEOUT", "Second-1800")
+                .method("SUBSCRIBE", RequestBody.create(null, ByteArray(0)))
+                .build()
+            val response = client.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
+                .newCall(request).execute()
+            response.use {
+                val sid = it.header("SID")
+                Log.d("LUMIX", "GENA SUBSCRIBE HTTP ${it.code}, SID=$sid")
+                if (!it.isSuccessful || sid.isNullOrBlank()) {
+                    server.stop(); genaServer = null
+                    false
+                } else {
+                    eventSid = sid
+                    delay(200)
+                    true
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("LUMIX", "GENA subscription failed", e)
+            server.stop(); genaServer = null
             false
         }
+    }
+
+    private fun unsubscribeCameraEvents() {
+        val sid = eventSid
+        if (sid != null) {
+            try {
+                val req = Request.Builder().url("http://$cameraIp:60606/Server0/CMS_event")
+                    .header("User-Agent", "LUMIX Sync").header("SID", sid)
+                    .method("UNSUBSCRIBE", null).build()
+                client.newCall(req).execute().close()
+            } catch (e: Exception) { Log.w("LUMIX", "GENA unsubscribe failed: ${e.message}") }
+        }
+        eventSid = null
+        genaServer?.stop()
+        genaServer = null
     }
 
     // -------------------------------------------------------------------------
@@ -930,65 +1035,72 @@ class MainActivity : AppCompatActivity() {
     private fun startMonitoring() {
         if (isMonitoring) return
         isMonitoring = true
-        Log.d("LUMIX", "startMonitoring() started for cameraIp=$cameraIp")
+        Log.d("LUMIX", "S5 connection sequence started for cameraIp=$cameraIp")
 
         lifecycleScope.launch(Dispatchers.IO) {
-            var handshakeAttempted = false
-
-            while (isMonitoring) {
+            var startedStream = false
+            try {
+                updateStatus("Checking camera…")
+                // Device description is a read-only UPnP probe. Some firmware revisions
+                // may not expose it, so the camera CGI probe remains the fallback.
                 try {
-                    updateStatus("Connecting to camera…")
-
-                    if (!handshakeAttempted) {
-                        val deviceName = getCameraDeviceName()
-                        Log.d("LUMIX", "Camera device name: '$deviceName'")
-                        val isS5 = deviceName.contains("S5", ignoreCase = true)
-
-                        if (isS5) {
-                            Log.d("LUMIX", "S5 confirmed, skipping accctrl")
-                            handshakeAttempted = true
-                        } else if (deviceName.isNotBlank()) {
-                            Log.d("LUMIX", "Attempting accctrl handshake for $deviceName")
-                            executeAccctrlHandshake()
-                            handshakeAttempted = true
-                        } else {
-                            val initialMode = getState()
-                            Log.d("LUMIX", "Initial mode: '$initialMode'")
-                            if (initialMode == "unknown") {
-                                executeAccctrlHandshake()
-                            }
-                            handshakeAttempted = true
-                        }
-                    }
-
-                    val state = getState()
-                    Log.d("LUMIX", "Camera state: '$state'")
-                    if (state != "rec") {
-                        updateStatus("Switching camera to recording mode…")
-                        sendCommand("mode=camcmd&value=recmode")
-                        delay(1500)
-
-                        val newState = getState()
-                        Log.d("LUMIX", "Camera state after recmode: '$newState'")
-                        if (newState != "rec") {
-                            delay(2000)
-                            continue
-                        }
-                    }
-
-                    updateStatus("Starting live view…")
-                    Log.d("LUMIX", "Sending startstream on port 49152...")
-                    sendCommand("mode=startstream&value=49152")
-                    delay(300)
-
-                    receiveUdpStream()
-                    delay(500)
-
+                    val dddReq = Request.Builder().url("http://$cameraIp:60606/Lumix/Server0/ddd").header("User-Agent", "LUMIX Sync").build()
+                    client.newCall(dddReq).execute().use { Log.d("LUMIX", "UPnP ddd HTTP ${it.code}") }
                 } catch (e: Exception) {
-                    Log.e("LUMIX", "Monitoring loop error: ${e.message}", e)
-                    updateStatus("Connection error: ${e.message}")
-                    delay(2000)
+                    Log.w("LUMIX", "UPnP description probe: ${e.message}")
                 }
+                val deviceName = getCameraDeviceName()
+                if (deviceName.isBlank()) throw IllegalStateException("Camera did not respond. Check its Remote Shooting & View Wi-Fi mode.")
+                updateStatus("Camera found: $deviceName. Requesting control…")
+                if (!executeAccctrlHandshake()) throw IllegalStateException("Camera did not grant remote control. Close LUMIX Sync on other devices and try again.")
+
+                val initialState = getState().lowercase()
+                Log.i("LUMIX", "S5 initial state after access grant: $initialState")
+                if (initialState.contains("rec")) {
+                    throw IllegalStateException("Camera is in shooting mode. Switch it to playback/standby, then reconnect. No mode switch was sent.")
+                }
+                updateStatus("Remote control accepted. Subscribing to camera events…")
+                if (!subscribeCameraEvents()) throw IllegalStateException("Camera event subscription failed. Live view was not started.")
+
+                // Camera event subscription must be established while in playback.
+                cameraCommand("mode=setsetting&type=raw_img_send&value=on")
+                try { cameraCommand("mode=getinfo&type=capability") } catch (_: Exception) {}
+                try { cameraCommand("mode=getinfo&type=allmenu") } catch (_: Exception) {}
+                try { cameraCommand("mode=getinfo&type=curmenu") } catch (_: Exception) {}
+                try { cameraCommand("mode=getinfo&type=lens") } catch (_: Exception) {}
+                try { cameraCommand("mode=getsetting&type=touch_type") } catch (_: Exception) {}
+                getFullState()
+
+                // Stop any stale stream first. Do not switch modes if state is
+                // ambiguous. Only one recmode request is permitted; never retry it.
+                cameraCommand("mode=stopstream")
+                val beforeStart = getState().lowercase()
+                if (beforeStart.contains("play")) {
+                    updateStatus("Switching camera to shooting standby…")
+                    cameraCommand("mode=camcmd&value=recmode")
+                    delay(2200)
+                } else if (!beforeStart.contains("rec")) {
+                    throw IllegalStateException("Camera mode is unclear ($beforeStart). Stream start cancelled for safety.")
+                }
+                val confirmed = getState().lowercase()
+                if (!confirmed.contains("rec")) throw IllegalStateException("Camera did not confirm shooting standby. Stream start cancelled.")
+
+                updateStatus("Starting live view…")
+                cameraCommand("mode=startstream")
+                startedStream = true
+                updateStatus("Connected to $deviceName")
+                withContext(Dispatchers.Main) { statusText.visibility = View.VISIBLE }
+                receiveUdpStream()
+                if (isMonitoring) updateStatus("Live view stopped. Tap Connect to retry.")
+            } catch (e: Exception) {
+                Log.e("LUMIX", "S5 connection sequence failed", e)
+                updateStatus("Connection stopped: ${e.message ?: "unknown error"}")
+            } finally {
+                isMonitoring = false
+                if (startedStream) {
+                    try { cameraCommand("mode=stopstream") } catch (_: Exception) {}
+                }
+                withContext(NonCancellable + Dispatchers.IO) { unsubscribeCameraEvents() }
             }
         }
     }
@@ -1115,12 +1227,10 @@ class MainActivity : AppCompatActivity() {
                     }
 
                 } catch (_: SocketTimeoutException) {
-                    val state = getFullState()
-                    if (state.recording) {
-                        sendCommand("mode=startstream&value=49152")
-                    } else {
-                        break
-                    }
+                    // A silent UDP stream is not repaired by repeatedly sending
+                    // startstream; on S5 this command pattern can wedge the body.
+                    Log.w("LUMIX", "No UDP frame received within timeout; stopping receiver without resending startstream")
+                    break
                 }
             }
         } finally {
@@ -1136,15 +1246,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun getFullState(): CameraState {
         return try {
-            val req = Request.Builder()
-                .url("http://$cameraIp/cam.cgi?mode=getstate")
-                .header("User-Agent", USER_AGENT)
-                .header("X-Requested-With", APP_ID)
-                .build()
-            val resp = client.newCall(req).execute()
-            val body = resp.body?.string() ?: ""
-            resp.close()
-
+            val body = cameraGet("cam.cgi?mode=getstate")
             val cammode = Regex("<cammode>(.*?)</cammode>").find(body)?.groupValues?.get(1) ?: "unknown"
             val rec = Regex("<rec>(.*?)</rec>").find(body)?.groupValues?.get(1) ?: "off"
             Log.d("LUMIX", "getFullState: cammode=$cammode, recording=$rec")
@@ -1159,15 +1261,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun sendCommand(params: String) {
         try {
-            val req = Request.Builder()
-                .url("http://$cameraIp/cam.cgi?$params")
-                .header("User-Agent", USER_AGENT)
-                .header("X-Requested-With", APP_ID)
-                .build()
-            val resp = client.newCall(req).execute()
-            val body = resp.body?.string() ?: ""
-            Log.d("LUMIX", "CMD [$params] -> [${resp.code}]: $body")
-            resp.close()
+            val body = cameraCommand(params)
+            Log.d("LUMIX", "CMD [$params] -> $body")
         } catch (e: Exception) {
             Log.e("LUMIX", "CMD [$params] error: ${e.message}")
         }
