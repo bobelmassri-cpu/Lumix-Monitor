@@ -1,0 +1,648 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:keepScreenOn="true"
+    android:background="#000000">
+
+    <!-- Task 2.1: OpenGL ES 3.0 Surface View -->
+    <com.patloch.lumixmonitor.opengl.LumixGLSurfaceView
+        android:id="@+id/glSurfaceView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Task 4.1: Cinema Framing Guides, Grids & Curtain Masking -->
+    <com.patloch.lumixmonitor.framing.CinemaFramingOverlayView
+        android:id="@+id/framingOverlayView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Task 5.1: Zero-latency Red Tally Light Border (triggered at offset 238) -->
+    <com.patloch.lumixmonitor.ui.TallyBorderView
+        android:id="@+id/tallyBorderView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Task 5.2: Touch Autofocus Target Reticle -->
+    <com.patloch.lumixmonitor.ui.FocusTargetView
+        android:id="@+id/focusTargetView"
+        android:layout_width="56dp"
+        android:layout_height="56dp" />
+
+    <!-- Feature 4: Movable 1:1 Sensor Focus Loupe -->
+    <com.patloch.lumixmonitor.ui.FocusLoupeView
+        android:id="@+id/focusLoupeView"
+        android:layout_width="140dp"
+        android:layout_height="140dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="80dp" />
+
+    <!-- Tasks 3.1 - 3.4: Floating Draggable Cinema Video Scope Dock -->
+    <com.patloch.lumixmonitor.scopes.ScopeDockView
+        android:id="@+id/scopeDockView"
+        android:layout_width="280dp"
+        android:layout_height="158dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="38dp" />
+
+    <!-- Connection Status Text -->
+    <TextView
+        android:id="@+id/statusText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:textColor="#FFFFFF"
+        android:textSize="15sp"
+        android:padding="12dp"
+        android:background="#AA000000" />
+
+    <!-- Screen Lock Indicator Banner -->
+    <TextView
+        android:id="@+id/lockIndicator"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="40dp"
+        android:text="🔒 TOUCH LOCKED (Long press to unlock)"
+        android:textColor="#FFCC00"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:background="#CC000000"
+        android:visibility="gone" />
+
+    <!-- Top Camera Telemetry & Audio Bar -->
+    <LinearLayout
+        android:id="@+id/topTelemetryBar"
+        android:layout_width="match_parent"
+        android:layout_height="32dp"
+        android:layout_gravity="top"
+        android:background="#E6121212"
+        android:gravity="center_vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/txtTelemetryRec"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="STBY"
+            android:textColor="#888888"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:layout_marginEnd="16dp" />
+
+        <TextView
+            android:id="@+id/txtTelemetryAperture"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="f/2.8"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:layout_marginEnd="16dp" />
+
+        <TextView
+            android:id="@+id/txtTelemetryShutter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="1/50"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:layout_marginEnd="16dp" />
+
+        <TextView
+            android:id="@+id/txtTelemetryIso"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="ISO 640"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:layout_marginEnd="16dp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <!-- Feature 5: Cinema Stereo Audio VU Meter -->
+        <com.patloch.lumixmonitor.ui.AudioMeterView
+            android:id="@+id/audioMeterView"
+            android:layout_width="64dp"
+            android:layout_height="12dp"
+            android:layout_marginEnd="16dp" />
+
+        <TextView
+            android:id="@+id/txtTelemetryBattery"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="🔋 85%"
+            android:textColor="#00E676"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:layout_marginEnd="16dp" />
+
+        <TextView
+            android:id="@+id/btnQuickLock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="🔒"
+            android:textSize="14sp"
+            android:padding="4dp" />
+    </LinearLayout>
+
+    <!-- Task 2.3 & Feature 1: IRE / EL-Zone Color Scale Legend Bar -->
+    <LinearLayout
+        android:id="@+id/ireLegendBar"
+        android:layout_width="match_parent"
+        android:layout_height="20dp"
+        android:layout_gravity="bottom"
+        android:layout_marginBottom="90dp"
+        android:layout_marginStart="24dp"
+        android:layout_marginEnd="24dp"
+        android:orientation="horizontal"
+        android:background="#DD000000"
+        android:padding="1dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/leg1"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="#800080"
+            android:text="0-4"
+            android:textColor="#FFF"
+            android:textSize="8sp"
+            android:gravity="center" />
+        <TextView
+            android:id="@+id/leg2"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.5"
+            android:background="#0000FF"
+            android:text="10"
+            android:textColor="#FFF"
+            android:textSize="8sp"
+            android:gravity="center" />
+        <TextView
+            android:id="@+id/leg3"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="2.5"
+            android:background="#004D99"
+            android:text="20"
+            android:textColor="#FFF"
+            android:textSize="8sp"
+            android:gravity="center" />
+        <TextView
+            android:id="@+id/leg4"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="2"
+            android:background="#008800"
+            android:text="42 (18%)"
+            android:textColor="#FFF"
+            android:textSize="8sp"
+            android:textStyle="bold"
+            android:gravity="center" />
+        <TextView
+            android:id="@+id/leg5"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="2"
+            android:background="#333333"
+            android:text="55"
+            android:textColor="#AAA"
+            android:textSize="8sp"
+            android:gravity="center" />
+        <TextView
+            android:id="@+id/leg6"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="2"
+            android:background="#CCCC00"
+            android:text="70 (SKIN)"
+            android:textColor="#000"
+            android:textSize="8sp"
+            android:textStyle="bold"
+            android:gravity="center" />
+        <TextView
+            android:id="@+id/leg7"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.5"
+            android:background="#FF8800"
+            android:text="85"
+            android:textColor="#000"
+            android:textSize="8sp"
+            android:gravity="center" />
+        <TextView
+            android:id="@+id/leg8"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.5"
+            android:background="#FF0000"
+            android:text="95"
+            android:textColor="#FFF"
+            android:textSize="8sp"
+            android:gravity="center" />
+        <TextView
+            android:id="@+id/leg9"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="#FFFFFF"
+            android:text="100"
+            android:textColor="#000"
+            android:textSize="8sp"
+            android:gravity="center" />
+    </LinearLayout>
+
+    <!-- Optimized Monitor+ Category HUD Dock -->
+    <LinearLayout
+        android:id="@+id/hudContainer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="8dp"
+        android:orientation="vertical"
+        android:gravity="center_horizontal">
+
+        <!-- Contextual Active Tool Strip (Directly above categories) -->
+        <HorizontalScrollView
+            android:id="@+id/activeToolStrip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="#E6181818"
+            android:scrollbars="none"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:layout_marginBottom="4dp">
+
+            <FrameLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content">
+
+                <!-- 1. EXPOSURE TOOLS -->
+                <LinearLayout
+                    android:id="@+id/stripExposure"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnLut"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="LUT: OFF"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView
+                        android:id="@+id/btnSplitWipe"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="WIPE: OFF"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView
+                        android:id="@+id/btnAnalysisMode"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="EVAL: PRE"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView
+                        android:id="@+id/btnFalseColor"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="FC: OFF"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView
+                        android:id="@+id/btnZebra"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="ZEBRA: OFF"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF" />
+                </LinearLayout>
+
+                <!-- 2. FOCUS TOOLS -->
+                <LinearLayout
+                    android:id="@+id/stripFocus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/btnPeaking"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="PEAK: OFF"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView
+                        android:id="@+id/btnLoupe"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="LOUPE: OFF"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView
+                        android:id="@+id/btnTouchAf"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="AF: OFF"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView
+                        android:id="@+id/btnFocusFarFast"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="&lt;&lt; FAR"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="4dp" />
+
+                    <TextView
+                        android:id="@+id/btnFocusFar"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="&lt; FAR"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="4dp" />
+
+                    <TextView
+                        android:id="@+id/btnFocusNear"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="NEAR &gt;"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="4dp" />
+
+                    <TextView
+                        android:id="@+id/btnFocusNearFast"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="NEAR &gt;&gt;"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF" />
+                </LinearLayout>
+
+                <!-- 3. FRAMING TOOLS -->
+                <LinearLayout
+                    android:id="@+id/stripFraming"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/btnFraming"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="FRAME: OFF"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView
+                        android:id="@+id/btnGrids"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="GRID: OFF"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView
+                        android:id="@+id/btnDesqueeze"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="SQ: 1.0x"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView
+                        android:id="@+id/btnFlip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="FLIP: OFF"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF" />
+                </LinearLayout>
+
+                <!-- 4. OUTPUT & MEDIA TOOLS -->
+                <LinearLayout
+                    android:id="@+id/stripOutput"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/btnRecord"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="⏺ PROXY"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <!-- Feature 8: Stills Export with EXIF -->
+                    <TextView
+                        android:id="@+id/btnStill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="📸 STILL"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView
+                        android:id="@+id/btnOnion"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="ONION: OFF"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView
+                        android:id="@+id/btnScope"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="SCOPE: OFF"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView
+                        android:id="@+id/btnScopeSize"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="SIZE: M"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF"
+                        android:layout_marginEnd="6dp" />
+
+                    <!-- Feature 7: Director's Stream Web Server -->
+                    <TextView
+                        android:id="@+id/btnDirector"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="DIRECTOR: OFF"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:background="#33FFFFFF" />
+                </LinearLayout>
+            </FrameLayout>
+        </HorizontalScrollView>
+
+        <!-- Category Tab Bar (Pill selector) -->
+        <LinearLayout
+            android:id="@+id/categoryTabBar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:background="#DD111111"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp">
+
+            <TextView
+                android:id="@+id/tabExposure"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🎨 EXPOSURE"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:background="#55FFFFFF"
+                android:layout_marginEnd="3dp" />
+
+            <TextView
+                android:id="@+id/tabFocus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🔍 FOCUS"
+                android:textColor="#AAAAAA"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:background="#22FFFFFF"
+                android:layout_marginEnd="3dp" />
+
+            <TextView
+                android:id="@+id/tabFraming"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="📐 FRAMING"
+                android:textColor="#AAAAAA"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:background="#22FFFFFF"
+                android:layout_marginEnd="3dp" />
+
+            <TextView
+                android:id="@+id/tabOutput"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🎬 OUTPUT"
+                android:textColor="#AAAAAA"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:background="#22FFFFFF" />
+        </LinearLayout>
+    </LinearLayout>
+
+</FrameLayout>
