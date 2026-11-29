@@ -16,6 +16,9 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.EditText
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -76,6 +79,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var txtTelemetryBattery: TextView
     private lateinit var audioMeterView: AudioMeterView
     private lateinit var btnQuickLock: TextView
+    private lateinit var btnSettings: TextView
 
     // Assist Views
     private lateinit var tallyBorderView: TallyBorderView
@@ -228,6 +232,8 @@ class MainActivity : AppCompatActivity() {
         txtTelemetryBattery = findViewById(R.id.txtTelemetryBattery)
         audioMeterView = findViewById(R.id.audioMeterView)
         btnQuickLock = findViewById(R.id.btnQuickLock)
+        btnSettings = findViewById(R.id.btnSettings)
+        btnSettings.setOnClickListener { showConnectionSettings() }
 
         tallyBorderView = findViewById(R.id.tallyBorderView)
         focusTargetView = findViewById(R.id.focusTargetView)
@@ -281,7 +287,7 @@ class MainActivity : AppCompatActivity() {
         setupGestureControls()
         setupCategoryTabs()
         setupHudControls()
-        bindToWifiAndStart()
+        updateStatusSync("Ready. Open Settings to connect to your camera.")
     }
 
     override fun onResume() {
@@ -775,6 +781,45 @@ class MainActivity : AppCompatActivity() {
     }
 
     // -------------------------------------------------------------------------
+    // Connection settings
+    // -------------------------------------------------------------------------
+
+    private fun showConnectionSettings() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        content.addView(TextView(this).apply {
+            text = "1. On the Lumix S5, choose MENU → Setup → Wi-Fi → Wi-Fi Function → Remote Shooting & View.\n\n" +
+                "2. Connect your phone to the camera Wi-Fi in Android Settings. Stay on that network even if Android says it has no internet.\n\n" +
+                "3. Return here and tap Connect. Keep the camera in playback/standby mode; this app should not be used while the camera is recording."
+            textSize = 14f
+        })
+        val ipInput = EditText(this).apply {
+            hint = "Camera IP address (usually detected automatically)"
+            setSingleLine(true)
+            setText(cameraIp)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+        }
+        content.addView(ipInput)
+        AlertDialog.Builder(this)
+            .setTitle("Connection settings")
+            .setView(content)
+            .setPositiveButton("Connect") { _, _ ->
+                val enteredIp = ipInput.text.toString().trim()
+                if (enteredIp.isNotEmpty()) cameraIp = enteredIp
+                updateStatusSync("Waiting for camera Wi-Fi…")
+                bindToWifiAndStart()
+            }
+            .setNeutralButton("Wi-Fi settings") { _, _ ->
+                try { startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) }
+                catch (_: Exception) { Toast.makeText(this, "Open Android Wi-Fi settings manually", Toast.LENGTH_LONG).show() }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // -------------------------------------------------------------------------
     // Wi-Fi binding
     // -------------------------------------------------------------------------
 
@@ -786,7 +831,7 @@ class MainActivity : AppCompatActivity() {
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .build()
 
-        updateStatusSync("Hledám Wi-Fi foťáku...")
+        updateStatusSync("Looking for the camera Wi-Fi network…")
         bleHelper.startAutoWakeScan()
 
         val callback = object : ConnectivityManager.NetworkCallback() {
@@ -801,13 +846,10 @@ class MainActivity : AppCompatActivity() {
                     ?.gateway
                     ?.hostAddress
 
-                if (!gateway.isNullOrBlank() && gateway != "0.0.0.0") {
+                if (cameraIp == "192.168.54.1" && !gateway.isNullOrBlank() && gateway != "0.0.0.0") {
                     cameraIp = gateway
-                    Log.d("LUMIX", "Camera IPv4 Gateway: $cameraIp")
-                } else {
-                    cameraIp = "192.168.54.1"
-                    Log.d("LUMIX", "Using default Lumix Camera IP: $cameraIp")
                 }
+                Log.d("LUMIX", "Camera IPv4 target: $cameraIp")
 
                 client = client.newBuilder()
                     .socketFactory(network.socketFactory)
@@ -826,7 +868,7 @@ class MainActivity : AppCompatActivity() {
                 connectivityManager.bindProcessToNetwork(null)
                 bleHelper.startAutoWakeScan()
                 runOnUiThread {
-                    updateStatusSync("Wi-Fi odpojeno")
+                    updateStatusSync("Camera Wi-Fi disconnected")
                     isMonitoring = false
                 }
             }
@@ -895,7 +937,7 @@ class MainActivity : AppCompatActivity() {
 
             while (isMonitoring) {
                 try {
-                    updateStatus("Připojuji se...")
+                    updateStatus("Connecting to camera…")
 
                     if (!handshakeAttempted) {
                         val deviceName = getCameraDeviceName()
@@ -922,7 +964,7 @@ class MainActivity : AppCompatActivity() {
                     val state = getState()
                     Log.d("LUMIX", "Camera state: '$state'")
                     if (state != "rec") {
-                        updateStatus("Přepínám do rec módu...")
+                        updateStatus("Switching camera to recording mode…")
                         sendCommand("mode=camcmd&value=recmode")
                         delay(1500)
 
@@ -934,7 +976,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    updateStatus("Spouštím stream...")
+                    updateStatus("Starting live view…")
                     Log.d("LUMIX", "Sending startstream on port 49152...")
                     sendCommand("mode=startstream&value=49152")
                     delay(300)
@@ -944,7 +986,7 @@ class MainActivity : AppCompatActivity() {
 
                 } catch (e: Exception) {
                     Log.e("LUMIX", "Monitoring loop error: ${e.message}", e)
-                    updateStatus("Chyba: ${e.message}")
+                    updateStatus("Connection error: ${e.message}")
                     delay(2000)
                 }
             }

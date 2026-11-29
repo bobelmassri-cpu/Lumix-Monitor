@@ -47,6 +47,25 @@
         android:layout_marginStart="16dp"
         android:layout_marginTop="38dp" />
 
+    <!-- Always-available connection settings -->
+    <TextView
+        android:id="@+id/btnSettings"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="42dp"
+        android:layout_marginEnd="16dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="9dp"
+        android:paddingBottom="9dp"
+        android:background="#CC202020"
+        android:text="⚙ SETTINGS"
+        android:textColor="#FFFFFF"
+        android:textStyle="bold"
+        android:textSize="12sp"
+        android:elevation="8dp" />
+
     <!-- Connection Status Text -->
     <TextView
         android:id="@+id/statusText"
